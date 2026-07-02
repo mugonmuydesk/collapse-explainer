@@ -1367,6 +1367,13 @@ import { VRButton } from "three/addons/webxr/VRButton.js";
   });
 
   function resize() {
+    // Bug found by the automated WebXR harness (test/xr-emulated-test.mjs, step b): entering VR
+    // hands the canvas's size to renderer.xr (IWER/WebXR sets canvas.width/height directly to the
+    // window size), and calling renderer.setSize() while a session is presenting is invalid — three.js
+    // logs "Can't change size while VR device is presenting" and no-ops it. animate() already guards
+    // its per-frame work with renderer.xr.isPresenting; resize() (reachable via the window "resize"
+    // event, the ResizeObserver on wrap, and IWER's own resize dispatch on session end) did not.
+    if (renderer.xr.isPresenting) return;
     var w = wrap.clientWidth, h = wrap.clientHeight;
     if (!w || !h) return;
     renderer.setSize(w, h, false);
@@ -1402,6 +1409,31 @@ import { VRButton } from "three/addons/webxr/VRButton.js";
 
   syncFromBridge();
   resize();
+
+  // ---- test-only instrumentation for the automated WebXR harness (Puppeteer + IWER emulated
+  // XR device; see test/xr-emulated-test.mjs). Everything in this module is wrapped in an IIFE, so
+  // an external driver has no way to read world transforms of the control-board children (needed to
+  // aim an emulated controller ray) or the session-presenting flag without a hook. This object is
+  // read-only from the test driver's side — it does not change app behaviour or desktop/VR logic,
+  // it only exposes existing objects/constants that already exist above. Safe to leave in production.
+  window.__xrTestHooks = {
+    THREE: THREE,
+    renderer: renderer,
+    scene: scene,
+    camera: camera,
+    contentGroup: contentGroup,
+    boardGroup: boardGroup,
+    playPauseButton: playPauseButton,
+    resetButton: resetButton,
+    sliderKnob: sliderKnob,
+    sliderRail: sliderRail,
+    leverPivot: leverPivot,
+    leverHandle: leverHandle,
+    controllers: controllers,
+    SLIDER_MIN_X: SLIDER_MIN_X,
+    SLIDER_MAX_X: SLIDER_MAX_X,
+    LEVER_MAX_ANGLE: LEVER_MAX_ANGLE
+  };
 
   // renderer.setAnimationLoop replaces the old requestAnimationFrame(animate) self-recursion — it
   // is required for WebXR (the XR device drives the callback timing while presenting) and is a
