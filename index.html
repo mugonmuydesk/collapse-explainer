@@ -1,0 +1,1426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Collapse explainer — prototype (scenes 2+3)</title>
+<style>
+  :root {
+    --surface-1:      #fcfcfb;
+    --page-plane:     #f9f9f7;
+    --text-primary:   #0b0b0b;
+    --text-secondary: #52514e;
+    --text-muted:     #898781;
+    --gridline:       #e1e0d9;
+    --axis-line:      #c3c2b7;
+    --border-hairline: rgba(11,11,11,0.10);
+    --series-pure-gr:   #2a78d6; /* categorical slot 1 — blue */
+    --series-lmh-flux:  #1baf7a; /* categorical slot 2 — aqua */
+    --critical:         #d03b3b; /* reserved status color — horizon marker only */
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --surface-1:      #1a1a19;
+      --page-plane:     #0d0d0d;
+      --text-primary:   #ffffff;
+      --text-secondary: #c3c2b7;
+      --text-muted:     #898781;
+      --gridline:       #2c2c2a;
+      --axis-line:      #383835;
+      --border-hairline: rgba(255,255,255,0.10);
+      --series-pure-gr:   #3987e5;
+      --series-lmh-flux:  #199e70;
+      --critical:         #d03b3b;
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--page-plane);
+    color: var(--text-primary);
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 24px 20px 64px; }
+
+  header.framing { margin-bottom: 18px; }
+  header.framing h1 {
+    font-size: 21px; font-weight: 600; margin: 0 0 6px;
+  }
+  header.framing p.sub {
+    font-size: 14.5px; color: var(--text-secondary); margin: 0; max-width: 74ch; line-height: 1.5;
+  }
+
+  .badge-physics {
+    display: inline-flex; align-items: center;
+    font-size: 10px; font-weight: 700; letter-spacing: 0.06em;
+    color: var(--text-muted);
+    border: 1px solid var(--border-hairline);
+    border-radius: 999px;
+    padding: 2px 8px;
+    text-transform: uppercase;
+    background: transparent;
+    white-space: nowrap;
+  }
+
+  .controls {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 14px;
+    background: var(--surface-1);
+    border: 1px solid var(--border-hairline);
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin-bottom: 18px;
+  }
+  .toggle-group { display: flex; gap: 8px; }
+  .toggle-btn {
+    font: inherit; font-size: 13.5px; font-weight: 600;
+    padding: 8px 14px; border-radius: 8px;
+    border: 1.5px solid var(--axis-line);
+    background: transparent; color: var(--text-primary);
+    cursor: pointer;
+  }
+  .toggle-btn[data-branch="pure-gr"].active {
+    background: var(--series-pure-gr); border-color: var(--series-pure-gr); color: #fff;
+  }
+  .toggle-btn[data-branch="lmh-flux"].active {
+    background: var(--series-lmh-flux); border-color: var(--series-lmh-flux); color: #08130f;
+  }
+  .toggle-btn .fate { font-weight: 400; opacity: 0.85; margin-left: 4px; }
+
+  .view-toggle-group { display: flex; gap: 6px; }
+  .view-toggle-btn {
+    font: inherit; font-size: 12.5px; font-weight: 600;
+    padding: 6px 12px; border-radius: 7px;
+    border: 1.5px solid var(--axis-line);
+    background: transparent; color: var(--text-secondary);
+    cursor: pointer;
+  }
+  .view-toggle-btn.active {
+    background: var(--text-primary); border-color: var(--text-primary); color: var(--surface-1);
+  }
+
+  .scrub-group { display: flex; align-items: center; gap: 10px; flex: 1 1 320px; min-width: 260px; }
+  .play-btn {
+    width: 34px; height: 34px; border-radius: 50%;
+    border: 1.5px solid var(--axis-line); background: var(--surface-1);
+    color: var(--text-primary); font-size: 14px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; flex: none;
+  }
+  input[type="range"] { flex: 1 1 auto; accent-color: var(--text-primary); }
+  .time-readout {
+    font-variant-numeric: tabular-nums; font-size: 13px; color: var(--text-secondary);
+    min-width: 108px; text-align: right;
+  }
+
+  .panel {
+    background: var(--surface-1);
+    border: 1px solid var(--border-hairline);
+    border-radius: 10px;
+    padding: 14px 16px 10px;
+    margin-bottom: 16px;
+    position: relative;
+  }
+  .panel-head {
+    display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 6px;
+  }
+  .panel-head h2 { font-size: 14px; font-weight: 700; margin: 0; }
+  .panel-head .hint { font-size: 12px; color: var(--text-muted); }
+
+  .grid-main {
+    display: grid; grid-template-columns: 1.15fr 1fr; gap: 16px;
+  }
+  @media (max-width: 880px) {
+    .grid-main { grid-template-columns: 1fr; }
+  }
+  .grid-main-left { display: flex; flex-direction: column; min-width: 0; }
+  #shells3dCanvasWrap canvas { display: block; }
+  #shells3dCanvasWrap { touch-action: none; }
+
+  .radial-svg-wrap svg { width: 100%; height: auto; display: block; }
+  .charts-col { display: flex; flex-direction: column; gap: 12px; }
+  .chart-panel svg { width: 100%; height: auto; display: block; cursor: crosshair; }
+
+  .legend-key { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text-secondary); }
+  .legend-swatch { width: 12px; height: 2px; border-radius: 1px; display: inline-block; }
+
+  details.maths {
+    background: var(--surface-1);
+    border: 1px solid var(--border-hairline);
+    border-radius: 10px;
+    padding: 12px 16px;
+    margin-bottom: 16px;
+  }
+  details.maths summary {
+    cursor: pointer; font-size: 14px; font-weight: 700; list-style: none;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  details.maths summary::-webkit-details-marker { display: none; }
+  details.maths summary::after { content: "▸"; color: var(--text-muted); transition: transform 0.15s; }
+  details.maths[open] summary::after { transform: rotate(90deg); }
+  .maths-body { padding-top: 12px; }
+  .eq-row { display: flex; gap: 14px; align-items: baseline; margin-bottom: 10px; flex-wrap: wrap; }
+  .eq {
+    font-family: "Cambria Math", Cambria, "Times New Roman", serif;
+    font-size: 17px; color: var(--text-primary);
+    background: var(--page-plane);
+    border: 1px solid var(--border-hairline);
+    border-radius: 6px;
+    padding: 4px 10px;
+    white-space: nowrap;
+  }
+  .eq-gloss { font-size: 13px; color: var(--text-secondary); line-height: 1.5; }
+  .flux-note {
+    margin-top: 8px; padding: 8px 10px; border-radius: 8px;
+    border: 1px solid var(--border-hairline); font-size: 13px; color: var(--text-secondary);
+    transition: border-color 0.15s, color 0.15s;
+  }
+  .flux-note.emphasized { border-color: var(--series-lmh-flux); color: var(--text-primary); }
+
+  details.data-table {
+    background: var(--surface-1);
+    border: 1px solid var(--border-hairline);
+    border-radius: 10px;
+    padding: 12px 16px;
+    margin-bottom: 16px;
+  }
+  details.data-table summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--text-secondary); }
+  .table-scroll { max-height: 260px; overflow: auto; margin-top: 10px; }
+  table.data { border-collapse: collapse; width: 100%; font-size: 12px; font-variant-numeric: tabular-nums; }
+  table.data th, table.data td { padding: 4px 8px; text-align: right; border-bottom: 1px solid var(--gridline); }
+  table.data th { position: sticky; top: 0; background: var(--surface-1); color: var(--text-muted); font-weight: 600; }
+  table.data td:first-child, table.data th:first-child { text-align: left; }
+  table.data tr.current-row td { background: color-mix(in srgb, var(--text-primary) 6%, transparent); }
+
+  .tooltip {
+    position: absolute; pointer-events: none;
+    background: var(--text-primary); color: var(--surface-1);
+    font-size: 11.5px; font-variant-numeric: tabular-nums;
+    padding: 5px 8px; border-radius: 6px; white-space: nowrap;
+    transform: translate(-50%, -130%);
+    opacity: 0; transition: opacity 0.1s;
+    z-index: 5;
+  }
+  .tooltip.show { opacity: 1; }
+  .tooltip .value { font-weight: 700; }
+  .tooltip .label { opacity: 0.75; margin-left: 4px; }
+
+  footer.claim {
+    font-size: 12.5px; color: var(--text-muted); line-height: 1.6;
+    border-top: 1px solid var(--border-hairline); padding-top: 14px; margin-top: 8px; max-width: 90ch;
+  }
+  footer.claim strong { color: var(--text-secondary); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="framing">
+    <h1>What happens at the end of gravitational collapse? <span class="badge-physics">physics</span></h1>
+    <p class="sub">
+      Sixteen shells of dust, same starting point, same equations of motion — but two different
+      assumptions about whether the collapsing field radiates. Scrub time and toggle the assumption
+      below; nothing else about the picture changes. We are not claiming either fate is what a real
+      black hole does — see the note at the bottom.
+    </p>
+  </header>
+
+  <div class="controls">
+    <div class="toggle-group" role="group" aria-label="branch (assumption) toggle">
+      <button class="toggle-btn" data-branch="pure-gr">Pure GR <span class="fate">(no flux — horizon forms)</span></button>
+      <button class="toggle-btn" data-branch="lmh-flux">LMH flux <span class="fate">(near-horizon stall)</span></button>
+    </div>
+    <div class="view-toggle-group" role="group" aria-label="left panel view">
+      <button class="view-toggle-btn active" data-view="strip" id="viewBtnStrip">Strip</button>
+      <button class="view-toggle-btn" data-view="3d" id="viewBtn3d">3D shells</button>
+    </div>
+    <div class="scrub-group">
+      <button class="play-btn" id="playBtn" aria-label="play">▶</button>
+      <input type="range" id="scrubber" min="0" max="0" step="1" value="0" aria-label="time scrubber">
+      <span class="time-readout" id="timeReadout">t = 0.00</span>
+    </div>
+  </div>
+
+  <div class="grid-main">
+    <div class="grid-main-left">
+      <section class="panel radial-svg-wrap" id="stripPanel">
+        <div class="panel-head">
+          <h2>Sixteen shells on a radial axis</h2>
+          <span class="badge-physics">physics</span>
+        </div>
+        <svg id="radialSvg" viewBox="0 0 900 170" preserveAspectRatio="xMidYMid meet"></svg>
+        <div class="panel-head" style="margin-top:2px;">
+          <span class="legend-key"><span class="legend-swatch" style="background:var(--critical)"></span> 2M — the horizon radius for the current branch's total mass at this instant</span>
+          <span class="hint" id="radialHint"></span>
+        </div>
+      </section>
+
+      <section class="panel" id="shells3dPanel" style="display:none;">
+        <div class="panel-head">
+          <h2>Sixteen shells in 3D</h2>
+          <span class="badge-physics" title="physics: shell geometry is the model. decoration: sky/sun textures are orientation aids only, not physics.">physics</span>
+        </div>
+        <p class="hint" style="margin:0 0 8px;">PHYSICS: geometry &mdash; every radius is the model &middot; DECORATION: textures &mdash; orientation aids, not physics</p>
+        <div id="shells3dCanvasWrap" style="position:relative; width:100%; height:420px; border-radius:8px; overflow:hidden; background: radial-gradient(circle at 50% 38%, #131a24 0%, #05070a 75%);"></div>
+        <div class="panel-head" style="margin-top:8px;">
+          <span class="legend-key"><span class="legend-swatch" style="background:var(--critical)"></span> 2M(t) — horizon latitude hoops at the current total mass</span>
+          <span class="hint">drag to orbit &middot; scroll to zoom</span>
+        </div>
+        <!-- Populated only if navigator.xr exists (see WebXR module script below). Lives inside
+             #shells3dPanel so it inherits that panel's display:none/"" toggle — i.e. it is only
+             ever visible while the 3D view is the active left-panel view, per spec. -->
+        <div id="vrButtonWrap" style="margin-top:10px; display:flex; justify-content:center;"></div>
+      </section>
+    </div>
+
+    <section class="charts-col">
+      <div class="panel chart-panel" id="chartRPanel">
+        <div class="panel-head"><h2>Surface radius R<sub>surface</sub>(t)</h2><span class="badge-physics">physics</span></div>
+        <svg viewBox="0 0 460 130" preserveAspectRatio="xMidYMid meet"></svg>
+      </div>
+      <div class="panel chart-panel" id="chartLPanel">
+        <div class="panel-head"><h2>Surface luminosity L<sub>S</sub>(t)</h2><span class="badge-physics">physics</span></div>
+        <svg viewBox="0 0 460 130" preserveAspectRatio="xMidYMid meet"></svg>
+      </div>
+      <div class="panel chart-panel" id="chartGapPanel">
+        <div class="panel-head"><h2>Gap = R<sub>surface</sub> − 2M (t)</h2><span class="badge-physics">physics</span></div>
+        <svg viewBox="0 0 460 130" preserveAspectRatio="xMidYMid meet"></svg>
+      </div>
+    </section>
+  </div>
+
+  <details class="maths">
+    <summary>The maths <span class="badge-physics">physics</span></summary>
+    <div class="maths-body">
+      <div class="eq-row">
+        <span class="eq">dR<sub>i</sub>/dτ = U<sub>i</sub></span>
+        <span class="eq-gloss">
+          <strong>R<sub>i</sub></strong>: how far out shell <em>i</em> currently is.
+          <strong>U<sub>i</sub></strong>: how fast it is moving (its radial velocity) — this equation just says
+          "velocity is the rate of change of position."
+        </span>
+      </div>
+      <div class="eq-row">
+        <span class="eq">dU<sub>i</sub>/dτ = −m<sub>i</sub> / R<sub>i</sub>²</span>
+        <span class="eq-gloss">
+          <strong>m<sub>i</sub></strong>: the mass enclosed inside shell <em>i</em> — by the shell theorem
+          (Birkhoff), that is the only mass whose gravity this shell feels, regardless of what's outside it.
+          <strong>τ</strong>: the shell's own clock (proper time).
+        </span>
+      </div>
+      <div class="flux-note" id="fluxNote">
+        In the <strong>LMH flux</strong> branch, m<sub>i</sub> is not fixed — it shrinks over time as the shell
+        radiates the surface luminosity L<sub>S</sub> shown on the right (a Hawking-type outward flux). A smaller
+        m<sub>i</sub> means a weaker inward pull, which is the entire mechanism behind the near-horizon stall:
+        these same two equations, just with a mass that is losing energy instead of a mass that is fixed. The
+        <strong>Pure GR</strong> branch is these equations with m<sub>i</sub> held constant — the textbook
+        Oppenheimer–Snyder dust collapse.
+      </div>
+    </div>
+  </details>
+
+  <details class="data-table">
+    <summary>Show data table (current branch, baked timesteps)</summary>
+    <div class="table-scroll">
+      <table class="data" id="dataTable">
+        <thead><tr><th>t</th><th>R_surface</th><th>2M</th><th>L_S</th><th>gap</th></tr></thead>
+        <tbody id="dataTableBody"></tbody>
+      </table>
+    </div>
+  </details>
+
+  <footer class="claim">
+    <strong>What this page is not claiming:</strong> we do not claim black holes exist, and we do not claim they
+    don't — that claim never appears here, in either direction. LMH's flux model is treated as an important
+    exploratory step whose maths is likely largely right up to the stall; we could not reproduce her published
+    curves past that point because the 2014 paper does not publish tables, code, or its load-bearing conventions
+    — which is why our own tables and code ship with this page. Pure GR and LMH flux are shown as two pieces of
+    mathematics, each a corollary of its own chosen assumption about the field, not as a verdict on which one is
+    real. Every element on this page is currently labelled <span class="badge-physics">physics</span> — driven
+    directly by the 16 numbers above — because this prototype has no decorative layer yet.
+    <br>Textures: Solar System Scope (CC BY 4.0).
+  </footer>
+
+</div>
+
+<div class="tooltip" id="tooltip"></div>
+
+<script src="data.js"></script>
+<script>
+(function () {
+  "use strict";
+  var DATA = window.EXPLAINER_DATA.branches;
+  var BRANCHES = ["pure-gr", "lmh-flux"];
+  var COLOR_VAR = { "pure-gr": "--series-pure-gr", "lmh-flux": "--series-lmh-flux" };
+
+  function cssVar(name) {
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  }
+
+  var state = { branch: "pure-gr", idx: 0, playing: false, rafId: null, lastTick: 0 };
+
+  // ---- global scales shared across branches so switching doesn't rescale ----
+  var globalRMax = 0;
+  BRANCHES.forEach(function (b) {
+    DATA[b].R.forEach(function (row) {
+      row.forEach(function (v) { if (v > globalRMax) globalRMax = v; });
+    });
+    if (DATA[b].twoM.some(function (v) { return v > globalRMax; })) {
+      globalRMax = Math.max(globalRMax, Math.max.apply(null, DATA[b].twoM));
+    }
+  });
+  globalRMax *= 1.06;
+
+  // ---- per-shell hue palette (shared by the radial strip and the 3D shells view) ----
+  // 16 distinct hues, kept away from the reserved --critical red (~hue 2) used for the horizon.
+  var SHELL_COLORS = (function () {
+    var colors = [];
+    for (var i = 0; i < 16; i++) {
+      var hue = Math.round(25 + (i / 15) * 275);
+      colors.push("hsl(" + hue + ", 70%, 58%)");
+    }
+    return colors;
+  })();
+  window.EXPLAINER_SHELL_COLORS = SHELL_COLORS;
+
+  function branchData() { return DATA[state.branch]; }
+  function seriesColor() { return cssVar(COLOR_VAR[state.branch]); }
+
+  // ---- bridge to the 3D shells module script (see bottom of page) ----
+  window.ExplainerBridge = {
+    globalRMax: globalRMax,
+    shellColors: SHELL_COLORS,
+    getFrame: function () {
+      var b = branchData();
+      return { R: b.R[state.idx], twoM: b.twoM[state.idx], branch: state.branch, idx: state.idx };
+    },
+    // ---- getters (also used by VR to seed the control-board state on session start) ----
+    getMaxIdx: function () { return branchData().t.length - 1; },
+    getBranch: function () { return state.branch; },
+    getPlaying: function () { return state.playing; },
+    // ---- setters (added for the WebXR control board — the 2D UI never needed them before) ----
+    // These call the SAME functions the 2D scrubber/toggle/play-button already call, so VR and
+    // the 2D page always drive one master clock/branch state, in either direction.
+    setIdx: function (i) { setIdx(i); },
+    setBranch: function (name) { setBranch(name); },
+    togglePlay: function () { togglePlay(); },
+    reset: function () {
+      if (state.playing) togglePlay();
+      setIdx(0);
+    }
+  };
+
+  // ---------------------------------------------------------------- radial axis
+  var radialSvg = document.getElementById("radialSvg");
+  var RA = { x0: 40, x1: 860, y: 95, w: 900, h: 170 };
+  function rScale(r) { return RA.x0 + (r / globalRMax) * (RA.x1 - RA.x0); }
+
+  function buildRadialStatic() {
+    var svgns = "http://www.w3.org/2000/svg";
+    while (radialSvg.firstChild) radialSvg.removeChild(radialSvg.firstChild);
+
+    var axisLine = document.createElementNS(svgns, "line");
+    axisLine.setAttribute("x1", RA.x0); axisLine.setAttribute("x2", RA.x1);
+    axisLine.setAttribute("y1", RA.y); axisLine.setAttribute("y2", RA.y);
+    axisLine.setAttribute("stroke", cssVar("--axis-line"));
+    axisLine.setAttribute("stroke-width", "1");
+    radialSvg.appendChild(axisLine);
+
+    var ticks = [0, 10, 20, 30, 40];
+    ticks.forEach(function (rv) {
+      if (rv > globalRMax) return;
+      var x = rScale(rv);
+      var t1 = document.createElementNS(svgns, "line");
+      t1.setAttribute("x1", x); t1.setAttribute("x2", x);
+      t1.setAttribute("y1", RA.y - 4); t1.setAttribute("y2", RA.y + 4);
+      t1.setAttribute("stroke", cssVar("--gridline"));
+      radialSvg.appendChild(t1);
+      var lbl = document.createElementNS(svgns, "text");
+      lbl.setAttribute("x", x); lbl.setAttribute("y", RA.y + 20);
+      lbl.setAttribute("text-anchor", "middle");
+      lbl.setAttribute("font-size", "11");
+      lbl.setAttribute("fill", cssVar("--text-muted"));
+      lbl.textContent = "R=" + rv;
+      radialSvg.appendChild(lbl);
+    });
+
+    var caption = document.createElementNS(svgns, "text");
+    caption.setAttribute("x", RA.x0); caption.setAttribute("y", 22);
+    caption.setAttribute("font-size", "11");
+    caption.setAttribute("fill", cssVar("--text-muted"));
+    caption.textContent = "areal radius (Planck units) — 16 dots = 16 comoving dust shells, inner shells near R=0";
+    radialSvg.appendChild(caption);
+
+    // horizon marker group (updated per-frame)
+    var horizonLine = document.createElementNS(svgns, "line");
+    horizonLine.setAttribute("id", "horizonLine");
+    horizonLine.setAttribute("y1", 34); horizonLine.setAttribute("y2", RA.y + 30);
+    horizonLine.setAttribute("stroke", cssVar("--critical"));
+    horizonLine.setAttribute("stroke-width", "2");
+    radialSvg.appendChild(horizonLine);
+
+    var horizonLabel = document.createElementNS(svgns, "text");
+    horizonLabel.setAttribute("id", "horizonLabel");
+    horizonLabel.setAttribute("y", 46);
+    horizonLabel.setAttribute("font-size", "11");
+    horizonLabel.setAttribute("font-weight", "700");
+    horizonLabel.setAttribute("fill", cssVar("--text-secondary"));
+    radialSvg.appendChild(horizonLabel);
+
+    // 16 shell dots
+    for (var i = 0; i < 16; i++) {
+      var dot = document.createElementNS(svgns, "circle");
+      dot.setAttribute("id", "shellDot" + i);
+      dot.setAttribute("cy", RA.y);
+      dot.setAttribute("r", "6");
+      dot.setAttribute("stroke", cssVar("--surface-1"));
+      dot.setAttribute("stroke-width", "2");
+      radialSvg.appendChild(dot);
+    }
+  }
+
+  function renderRadial() {
+    var b = branchData();
+    var R = b.R[state.idx];
+    var twoM = b.twoM[state.idx];
+    for (var i = 0; i < 16; i++) {
+      var dot = document.getElementById("shellDot" + i);
+      dot.setAttribute("cx", rScale(R[i]));
+      dot.setAttribute("fill", SHELL_COLORS[i]);
+    }
+    var hx = rScale(twoM);
+    var hl = document.getElementById("horizonLine");
+    hl.setAttribute("x1", hx); hl.setAttribute("x2", hx);
+    var hlab = document.getElementById("horizonLabel");
+    hlab.setAttribute("x", hx);
+    hlab.textContent = "2M=" + twoM.toFixed(3);
+    document.getElementById("radialHint").textContent =
+      "gap = " + b.gap_surface[state.idx].toFixed(4);
+  }
+
+  // ---------------------------------------------------------------- line charts
+  function makeChart(panelId, key, opts) {
+    opts = opts || {};
+    var panel = document.getElementById(panelId);
+    var svg = panel.querySelector("svg");
+    var W = 460, H = 130, padL = 44, padR = 12, padT = 10, padB = 20;
+    var svgns = "http://www.w3.org/2000/svg";
+
+    function build() {
+      while (svg.firstChild) svg.removeChild(svg.firstChild);
+      var b = branchData();
+      var tArr = b.t;
+      var yArr = b[key];
+      var tMax = tArr[tArr.length - 1];
+      var yMin = opts.forceZeroMin ? 0 : Math.min.apply(null, yArr);
+      var yMax = Math.max.apply(null, yArr);
+      if (yMax === yMin) yMax = yMin + 1;
+      var pad = (yMax - yMin) * 0.08;
+      yMin -= pad; yMax += pad;
+
+      function xs(t) { return padL + (t / tMax) * (W - padL - padR); }
+      function ys(v) { return H - padB - ((v - yMin) / (yMax - yMin)) * (H - padT - padB); }
+
+      // gridlines (y)
+      var ticks = 3;
+      for (var g = 0; g <= ticks; g++) {
+        var yv = yMin + (g / ticks) * (yMax - yMin);
+        var gy = ys(yv);
+        var gl = document.createElementNS(svgns, "line");
+        gl.setAttribute("x1", padL); gl.setAttribute("x2", W - padR);
+        gl.setAttribute("y1", gy); gl.setAttribute("y2", gy);
+        gl.setAttribute("stroke", cssVar("--gridline"));
+        gl.setAttribute("stroke-width", "1");
+        svg.appendChild(gl);
+        var glabel = document.createElementNS(svgns, "text");
+        glabel.setAttribute("x", padL - 6); glabel.setAttribute("y", gy + 3);
+        glabel.setAttribute("text-anchor", "end");
+        glabel.setAttribute("font-size", "9.5");
+        glabel.setAttribute("fill", cssVar("--text-muted"));
+        glabel.textContent = fmtShort(yv);
+        svg.appendChild(glabel);
+      }
+      // x ticks (start / end)
+      [0, tMax].forEach(function (tv) {
+        var xlabel = document.createElementNS(svgns, "text");
+        xlabel.setAttribute("x", xs(tv));
+        xlabel.setAttribute("y", H - 4);
+        xlabel.setAttribute("text-anchor", tv === 0 ? "start" : "end");
+        xlabel.setAttribute("font-size", "9.5");
+        xlabel.setAttribute("fill", cssVar("--text-muted"));
+        xlabel.textContent = "t=" + tv.toFixed(1);
+        svg.appendChild(xlabel);
+      });
+
+      // baseline
+      var base = document.createElementNS(svgns, "line");
+      base.setAttribute("x1", padL); base.setAttribute("x2", W - padR);
+      base.setAttribute("y1", H - padB); base.setAttribute("y2", H - padB);
+      base.setAttribute("stroke", cssVar("--axis-line"));
+      base.setAttribute("stroke-width", "1");
+      svg.appendChild(base);
+
+      var path = document.createElementNS(svgns, "path");
+      path.setAttribute("id", "path_" + key);
+      path.setAttribute("fill", "none");
+      path.setAttribute("stroke", seriesColor());
+      path.setAttribute("stroke-width", "2");
+      path.setAttribute("stroke-linejoin", "round");
+      path.setAttribute("stroke-linecap", "round");
+      svg.appendChild(path);
+
+      var crosshair = document.createElementNS(svgns, "line");
+      crosshair.setAttribute("id", "cross_" + key);
+      crosshair.setAttribute("y1", padT); crosshair.setAttribute("y2", H - padB);
+      crosshair.setAttribute("stroke", cssVar("--text-muted"));
+      crosshair.setAttribute("stroke-width", "1");
+      crosshair.setAttribute("stroke-dasharray", "0");
+      crosshair.setAttribute("opacity", "0.5");
+      svg.appendChild(crosshair);
+
+      var dot = document.createElementNS(svgns, "circle");
+      dot.setAttribute("id", "dot_" + key);
+      dot.setAttribute("r", "5");
+      dot.setAttribute("stroke", cssVar("--surface-1"));
+      dot.setAttribute("stroke-width", "2");
+      svg.appendChild(dot);
+
+      var valueLabel = document.createElementNS(svgns, "text");
+      valueLabel.setAttribute("id", "label_" + key);
+      valueLabel.setAttribute("font-size", "11");
+      valueLabel.setAttribute("font-weight", "700");
+      valueLabel.setAttribute("fill", cssVar("--text-primary"));
+      svg.appendChild(valueLabel);
+
+      panel._scales = { xs: xs, ys: ys, tArr: tArr, yArr: yArr, tMax: tMax };
+    }
+
+    function render(idx) {
+      if (!panel._scales) build();
+      var sc = panel._scales;
+      var b = branchData();
+      // rebuild if branch/domain changed since last build
+      if (sc.tArr !== b.t) { build(); sc = panel._scales; }
+      var d = "";
+      for (var i = 0; i <= idx; i++) {
+        var x = sc.xs(sc.tArr[i]), y = sc.ys(sc.yArr[i]);
+        d += (i === 0 ? "M" : "L") + x.toFixed(2) + "," + y.toFixed(2) + " ";
+      }
+      var path = document.getElementById("path_" + key);
+      path.setAttribute("d", d);
+      path.setAttribute("stroke", seriesColor());
+
+      var cx = sc.xs(sc.tArr[idx]), cy = sc.ys(sc.yArr[idx]);
+      var cross = document.getElementById("cross_" + key);
+      cross.setAttribute("x1", cx); cross.setAttribute("x2", cx);
+      var dot = document.getElementById("dot_" + key);
+      dot.setAttribute("cx", cx); dot.setAttribute("cy", cy);
+      dot.setAttribute("fill", seriesColor());
+
+      var label = document.getElementById("label_" + key);
+      var anchorRight = cx > (W - padR - 90);
+      label.setAttribute("x", anchorRight ? cx - 8 : cx + 8);
+      label.setAttribute("text-anchor", anchorRight ? "end" : "start");
+      label.setAttribute("y", Math.max(cy - 8, padT + 9));
+      label.textContent = fmtShort(sc.yArr[idx]);
+    }
+
+    // click / drag to scrub
+    function pointerToIdx(evt) {
+      var rect = svg.getBoundingClientRect();
+      var xFrac = (evt.clientX - rect.left) / rect.width;
+      var xSvg = xFrac * W;
+      var sc = panel._scales;
+      if (!sc) return state.idx;
+      var t = ((xSvg - padL) / (W - padL - padR)) * sc.tMax;
+      var tArr = sc.tArr;
+      var lo = 0, hi = tArr.length - 1;
+      var best = 0, bestDiff = Infinity;
+      for (var i = 0; i < tArr.length; i++) {
+        var diff = Math.abs(tArr[i] - t);
+        if (diff < bestDiff) { bestDiff = diff; best = i; }
+      }
+      return best;
+    }
+    var dragging = false;
+    svg.addEventListener("pointerdown", function (evt) {
+      dragging = true;
+      setIdx(pointerToIdx(evt));
+    });
+    window.addEventListener("pointermove", function (evt) {
+      if (dragging) setIdx(pointerToIdx(evt));
+    });
+    window.addEventListener("pointerup", function () { dragging = false; });
+
+    build();
+    return { render: render, rebuild: build };
+  }
+
+  function fmtShort(v) {
+    if (Math.abs(v) >= 100) return v.toFixed(1);
+    if (Math.abs(v) >= 1) return v.toFixed(3);
+    return v.toFixed(5);
+  }
+
+  // R_surface isn't a top-level array (R is 16-wide); derive a per-branch "R_surface_series" once.
+  function ensureDerived() {
+    BRANCHES.forEach(function (b) {
+      var d = DATA[b];
+      if (!d.R_surface_series) {
+        d.R_surface_series = d.R.map(function (row) { return row[row.length - 1]; });
+      }
+    });
+  }
+  ensureDerived();
+
+  var chartRSurface = makeChart("chartRPanel", "R_surface_series");
+  var chartLS = makeChart("chartLPanel", "L_S", { forceZeroMin: true });
+  var chartGap = makeChart("chartGapPanel", "gap_surface");
+
+  // ---------------------------------------------------------------- data table
+  function renderTable() {
+    var b = branchData();
+    var tbody = document.getElementById("dataTableBody");
+    while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
+    var frag = document.createDocumentFragment();
+    for (var i = 0; i < b.t.length; i++) {
+      var tr = document.createElement("tr");
+      if (i === state.idx) tr.className = "current-row";
+      [b.t[i], b.R_surface_series[i], b.twoM[i], b.L_S[i], b.gap_surface[i]].forEach(function (v) {
+        var td = document.createElement("td");
+        td.textContent = v.toFixed(5);
+        tr.appendChild(td);
+      });
+      frag.appendChild(tr);
+      tbody.appendChild(tr);
+    }
+  }
+  var tableOpen = false;
+  document.querySelector("details.data-table").addEventListener("toggle", function (e) {
+    tableOpen = e.target.open;
+    if (tableOpen) renderTable();
+  });
+
+  function scrollTableToCurrent() {
+    if (!tableOpen) return;
+    var tbody = document.getElementById("dataTableBody");
+    var row = tbody.children[state.idx];
+    if (row) {
+      row.parentElement.querySelectorAll(".current-row").forEach(function (r) { r.className = ""; });
+      row.className = "current-row";
+      row.scrollIntoView({ block: "nearest" });
+    }
+  }
+
+  // ---------------------------------------------------------------- scrubber / play
+  var scrubber = document.getElementById("scrubber");
+  var timeReadout = document.getElementById("timeReadout");
+  var playBtn = document.getElementById("playBtn");
+
+  function setIdx(i) {
+    var b = branchData();
+    i = Math.max(0, Math.min(b.t.length - 1, i));
+    state.idx = i;
+    scrubber.value = i;
+    timeReadout.textContent = "t = " + b.t[i].toFixed(2) + " / " + b.t[b.t.length - 1].toFixed(2);
+    renderRadial();
+    chartRSurface.render(i);
+    chartLS.render(i);
+    chartGap.render(i);
+    scrollTableToCurrent();
+    window.dispatchEvent(new CustomEvent("explainer:frame", { detail: { idx: i, branch: state.branch } }));
+  }
+
+  function setBranch(name) {
+    var oldB = branchData();
+    var frac = oldB.t.length > 1 ? state.idx / (oldB.t.length - 1) : 0;
+    state.branch = name;
+    var newB = branchData();
+    scrubber.max = newB.t.length - 1;
+    document.querySelectorAll(".toggle-btn").forEach(function (btn) {
+      btn.classList.toggle("active", btn.dataset.branch === name);
+    });
+    var fluxNote = document.getElementById("fluxNote");
+    fluxNote.classList.toggle("emphasized", name === "lmh-flux");
+    chartRSurface.rebuild();
+    chartLS.rebuild();
+    chartGap.rebuild();
+    var newIdx = Math.round(frac * (newB.t.length - 1));
+    setIdx(newIdx);
+    if (tableOpen) renderTable();
+  }
+
+  document.querySelectorAll(".toggle-btn").forEach(function (btn) {
+    btn.addEventListener("click", function () { setBranch(btn.dataset.branch); });
+  });
+
+  scrubber.addEventListener("input", function () { setIdx(parseInt(scrubber.value, 10)); });
+
+  function togglePlay() {
+    state.playing = !state.playing;
+    playBtn.textContent = state.playing ? "⏸" : "▶";
+    if (state.playing) {
+      state.lastTick = performance.now();
+      requestAnimationFrame(tick);
+    }
+  }
+  function tick(now) {
+    if (!state.playing) return;
+    var b = branchData();
+    if (now - state.lastTick > 45) {
+      state.lastTick = now;
+      var next = state.idx + 1;
+      if (next >= b.t.length) {
+        state.playing = false;
+        playBtn.textContent = "▶";
+        return;
+      }
+      setIdx(next);
+    }
+    requestAnimationFrame(tick);
+  }
+  playBtn.addEventListener("click", togglePlay);
+
+  // ---------------------------------------------------------------- left panel view toggle (strip / 3D shells)
+  var viewBtnStrip = document.getElementById("viewBtnStrip");
+  var viewBtn3d = document.getElementById("viewBtn3d");
+  var stripPanel = document.getElementById("stripPanel");
+  var shells3dPanel = document.getElementById("shells3dPanel");
+
+  function setView(view) {
+    var is3d = view === "3d";
+    stripPanel.style.display = is3d ? "none" : "";
+    shells3dPanel.style.display = is3d ? "" : "none";
+    viewBtnStrip.classList.toggle("active", !is3d);
+    viewBtn3d.classList.toggle("active", is3d);
+    window.dispatchEvent(new CustomEvent("explainer:viewchange", { detail: { view: view } }));
+  }
+  viewBtnStrip.addEventListener("click", function () { setView("strip"); });
+  viewBtn3d.addEventListener("click", function () { setView("3d"); });
+
+  // ---------------------------------------------------------------- init
+  buildRadialStatic();
+  setBranch("pure-gr");
+})();
+</script>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+// ---------------------------------------------------------------- 3D shells view (physics: same 16 R_i, same 2M(t))
+// Executes after the classic script above (module scripts defer to after document parse), so
+// window.ExplainerBridge / window.EXPLAINER_SHELL_COLORS already exist by the time this runs.
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { VRButton } from "three/addons/webxr/VRButton.js";
+
+(function () {
+  "use strict";
+
+  var wrap = document.getElementById("shells3dCanvasWrap");
+  if (!wrap) return;
+
+  var N_SHELLS = 16;
+  var CRITICAL_COLOR = 0xd03b3b; // matches --critical
+
+  var scene = new THREE.Scene();
+  var camera = new THREE.PerspectiveCamera(50, 1, 0.05, 5000);
+  var renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.xr.enabled = true; // does not affect desktop rendering unless a session is actually entered
+  wrap.appendChild(renderer.domElement);
+
+  var controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.08;
+  controls.screenSpacePanning = false;
+
+  scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+  var keyLight = new THREE.DirectionalLight(0xffffff, 0.9);
+  keyLight.position.set(5, 7, 6);
+  scene.add(keyLight);
+  var rimLight = new THREE.DirectionalLight(0x7fa8ff, 0.45);
+  rimLight.position.set(-6, -4, -5);
+  scene.add(rimLight);
+
+  // Decoration only (not physics): sun surface texture for the outer shell's outward face, and a
+  // starfield backdrop sphere for orbit/orientation cues. Neither carries any model information.
+  var textureLoader = new THREE.TextureLoader();
+  var sunTexture = textureLoader.load("assets/2k_sun.jpg");
+  sunTexture.colorSpace = THREE.SRGBColorSpace;
+  var skyTexture = textureLoader.load("assets/8k_stars_milky_way.jpg");
+  skyTexture.colorSpace = THREE.SRGBColorSpace;
+
+  // Cut a wedge out of every shell (and leave the polar range full) so the nesting is visible
+  // from outside, and so there is a "gap" the rim/bead markers can sit in without being buried.
+  // phiStart chosen so the missing wedge (the gap) faces the initial 45°-azimuth / 45°-elevation
+  // camera — otherwise the solid part of the sphere faces the viewer and the cutaway is invisible.
+  var phiStart = Math.PI, phiLength = 1.5 * Math.PI;
+  var thetaStart = 0, thetaLength = Math.PI;
+  var unitSphereGeo = new THREE.SphereGeometry(1, 40, 28, phiStart, phiLength, thetaStart, thetaLength);
+  var unitBeadGeo = new THREE.SphereGeometry(1, 14, 10);
+
+  var fallbackColors = ["#d94f3d", "#dc6a2e", "#dd8620", "#d9a012", "#c9b711", "#a6c421", "#7fce3a", "#57d35a",
+    "#33d485", "#22cfae", "#25c4d2", "#3bb3ec", "#5f9df7", "#8b86f4", "#b96dea", "#dd5cd0"];
+  var SHELL_COLORS = (window.EXPLAINER_SHELL_COLORS && window.EXPLAINER_SHELL_COLORS.length === N_SHELLS)
+    ? window.EXPLAINER_SHELL_COLORS : fallbackColors;
+
+  // Point on a unit sphere (scaled by `radius`) using three.js's own SphereGeometry
+  // parametrization, so edge/bead points line up exactly with the wedge cut of unitSphereGeo.
+  function pointOnSphere(phi, theta, radius) {
+    return new THREE.Vector3(
+      -radius * Math.cos(phi) * Math.sin(theta),
+      radius * Math.cos(theta),
+      radius * Math.sin(phi) * Math.sin(theta)
+    );
+  }
+
+  // Darken a shell hue for its concave inside face: same hue/saturation, lightness scaled down.
+  function darkenColor(hex, lightnessFactor) {
+    var hsl = {};
+    new THREE.Color(hex).getHSL(hsl);
+    return new THREE.Color().setHSL(hsl.h, hsl.s, hsl.l * lightnessFactor);
+  }
+
+  // The wedge cut exposes two meridian edges: phi = phiStart (180°) and phi = phiStart + phiLength
+  // (90° mod 360°). By symmetry of the 45°/45° default camera around the wedge gap's centre (135°),
+  // both edges are equally foreshortened/visible; EDGE_PHI_A (180°) is used for the marker beads
+  // (see report for the screenshot comparison that confirmed it reads as a clean, unoccluded line).
+  var EDGE_PHI_A = phiStart;
+  var EDGE_PHI_B = phiStart + phiLength;
+  var BEAD_EDGE_PHI = EDGE_PHI_A;
+  var RIM_OFFSET = 1.005;  // ~0.5% outward, avoids z-fighting with the shell surface
+  var BEAD_OFFSET = 1.015; // ~1.5% outward
+  var RIM_SEGMENTS = 96;
+
+  // VR content rig: everything that represents the model (shells, rims, beads, horizon hoops) is
+  // added to this group instead of `scene` directly, so it — and ONLY it, not the sky sphere — can
+  // be rescaled/repositioned for VR (see the WebXR section below) and restored exactly on exit.
+  var contentGroup = new THREE.Group();
+  scene.add(contentGroup);
+  var desktopContentTransform = {
+    position: contentGroup.position.clone(),
+    scale: contentGroup.scale.clone(),
+    quaternion: contentGroup.quaternion.clone()
+  };
+
+  var shellGroups = [], beads = [];
+  var beadDir = pointOnSphere(BEAD_EDGE_PHI, Math.PI / 2, 1); // unit direction of the chosen lip at the equator
+
+  for (var i = 0; i < N_SHELLS; i++) {
+    var baseColor = new THREE.Color(SHELL_COLORS[i]);
+    var innerColor = darkenColor(SHELL_COLORS[i], 0.5); // ~50% lightness of the outer hue
+    var rimColor = baseColor.clone().offsetHSL(0, 0, 0.12); // slightly brighter than the surface
+
+    var group = new THREE.Group();
+
+    // Two meshes sharing one geometry: outer (front faces, full hue) and inner (back faces,
+    // darkened) — both opaque, so the concave inside is visible only through the wedge opening.
+    // The outer shell (i === N_SHELLS - 1) gets the sun texture on this FrontSide face only —
+    // decoration, not physics. Its BackSide inner face, rim lines, and bead all keep the plain
+    // shell-16 hue (innerColor/rimColor/baseColor below), since the lip is the identity carrier
+    // linking this shell to the charts.
+    var isOuterShell = (i === N_SHELLS - 1);
+    var outerMat = new THREE.MeshPhongMaterial({
+      color: isOuterShell ? new THREE.Color(0xf2ede2) : baseColor,
+      map: isOuterShell ? sunTexture : null,
+      side: THREE.FrontSide,
+      transparent: false, opacity: 1.0, depthWrite: true, shininess: 25
+    });
+    var innerMat = new THREE.MeshPhongMaterial({
+      color: innerColor, side: THREE.BackSide,
+      transparent: false, opacity: 1.0, depthWrite: true, shininess: 8
+    });
+    var outerMesh = new THREE.Mesh(unitSphereGeo, outerMat);
+    var innerMesh = new THREE.Mesh(unitSphereGeo, innerMat);
+    outerMesh.renderOrder = N_SHELLS - 1 - i;
+    innerMesh.renderOrder = N_SHELLS - 1 - i;
+    group.add(innerMesh, outerMesh);
+
+    // Rim lines tracing both cut edges of this shell's lip.
+    [EDGE_PHI_A, EDGE_PHI_B].forEach(function (phi) {
+      var pts = [];
+      for (var s = 0; s <= RIM_SEGMENTS; s++) {
+        var theta = thetaStart + thetaLength * (s / RIM_SEGMENTS);
+        pts.push(pointOnSphere(phi, theta, RIM_OFFSET));
+      }
+      var rimGeo = new THREE.BufferGeometry().setFromPoints(pts);
+      var rimMat = new THREE.LineBasicMaterial({ color: rimColor, toneMapped: false });
+      var rimLine = new THREE.Line(rimGeo, rimMat);
+      rimLine.renderOrder = N_SHELLS + 3;
+      group.add(rimLine);
+    });
+
+    contentGroup.add(group);
+    shellGroups.push(group);
+
+    // Marker bead sitting on the chosen lip's equator point, replacing the old floating-ray marker.
+    var beadMat = new THREE.MeshBasicMaterial({ color: baseColor, toneMapped: false });
+    var bead = new THREE.Mesh(unitBeadGeo, beadMat);
+    bead.renderOrder = N_SHELLS + 4;
+    contentGroup.add(bead);
+    beads.push(bead);
+  }
+
+  // Horizon: five parallel latitude hoops (no meridians/lattice) instead of a wireframe sphere.
+  var HORIZON_HOOPS = [
+    { lat: 0, opacity: 1.0 },
+    { lat: 30, opacity: 0.7 },
+    { lat: -30, opacity: 0.7 },
+    { lat: 60, opacity: 0.45 },
+    { lat: -60, opacity: 0.45 }
+  ];
+  var horizonGroup = new THREE.Group();
+  HORIZON_HOOPS.forEach(function (spec) {
+    var latRad = spec.lat * Math.PI / 180;
+    var hoopR = Math.cos(latRad), hoopY = Math.sin(latRad);
+    var pts = [];
+    var segs = 128;
+    for (var s = 0; s < segs; s++) {
+      var t = 2 * Math.PI * s / segs;
+      pts.push(new THREE.Vector3(hoopR * Math.cos(t), hoopY, hoopR * Math.sin(t)));
+    }
+    var hoopGeo = new THREE.BufferGeometry().setFromPoints(pts);
+    var hoopMat = new THREE.LineBasicMaterial({
+      color: CRITICAL_COLOR, transparent: true, opacity: spec.opacity, toneMapped: false
+    });
+    horizonGroup.add(new THREE.LineLoop(hoopGeo, hoopMat));
+  });
+  horizonGroup.renderOrder = N_SHELLS + 1;
+  contentGroup.add(horizonGroup);
+
+  var globalRMax = (window.ExplainerBridge && window.ExplainerBridge.globalRMax) || 50;
+  var markerRadius = Math.max(globalRMax * 0.018, 0.15);
+  beads.forEach(function (b) { b.scale.setScalar(markerRadius); });
+
+  // ---- WebXR content placement: scale so the outer shell at t=0 reads ~2m across in VR ----
+  // vrOuterR0 falls back to 40 (matches both baked branches' t=0 outer-shell radius, see data.js)
+  // if EXPLAINER_DATA is ever unavailable when this runs.
+  var VR_OUTER_DIAMETER_M = 2.0;
+  var vrOuterR0 = 40;
+  (function () {
+    var branches = window.EXPLAINER_DATA && window.EXPLAINER_DATA.branches;
+    if (!branches) return;
+    var firstKey = Object.keys(branches)[0];
+    var row0 = firstKey && branches[firstKey].R && branches[firstKey].R[0];
+    if (row0 && row0.length) vrOuterR0 = row0[row0.length - 1];
+  })();
+  var VR_CONTENT_SCALE = VR_OUTER_DIAMETER_M / (2 * vrOuterR0);
+  var VR_CONTENT_POSITION = new THREE.Vector3(0, 1.5, -1.6); // ~1.6m in front, ~1.5m up (WebXR local-floor space)
+
+  // Decorative sky sphere: a starfield backdrop for orbit/orientation cues only — it carries no
+  // physics (it is not part of the shell/horizon model). Sized well beyond max zoom-out
+  // (controls.maxDistance below is 8x globalRMax; the sky sits at 50x) so it always encloses the
+  // scene and orbiting reveals it sliding behind the shells.
+  var skyRadius = globalRMax * 50;
+  var skyGeo = new THREE.SphereGeometry(skyRadius, 48, 32);
+  var skyMat = new THREE.MeshBasicMaterial({
+    map: skyTexture, side: THREE.BackSide, depthWrite: false, toneMapped: false,
+    color: new THREE.Color(0.72, 0.72, 0.72) // dimmed so it doesn't compete with chart-side readability
+  });
+  var skyMesh = new THREE.Mesh(skyGeo, skyMat);
+  skyMesh.renderOrder = -1; // draw first; paired with depthWrite:false, it never occludes anything
+  scene.add(skyMesh);
+
+  function setCamera() {
+    var dist = globalRMax * 2.3;
+    var az = Math.PI / 4, el = Math.PI / 4; // 45° azimuth, 45° elevation
+    camera.position.set(
+      dist * Math.cos(el) * Math.cos(az),
+      dist * Math.sin(el),
+      dist * Math.cos(el) * Math.sin(az)
+    );
+    camera.near = Math.max(globalRMax * 0.001, 0.01);
+    camera.far = Math.max(dist * 20, skyRadius * 1.2);
+    camera.updateProjectionMatrix();
+    camera.lookAt(0, 0, 0);
+    controls.target.set(0, 0, 0);
+    controls.minDistance = globalRMax * 0.05;
+    controls.maxDistance = globalRMax * 8;
+    controls.update();
+  }
+  setCamera();
+
+  // ================================================================== WebXR (VR) mode
+  // Everything below is additive: it only touches the scene when an immersive-vr session is
+  // actually entered (renderer.xr.isPresenting / the sessionstart|sessionend events below), and
+  // the VR button only appears at all if `navigator.xr` exists. Desktop/2D behaviour is otherwise
+  // byte-for-byte the same as before this section existed.
+
+  var vrButtonWrap = document.getElementById("vrButtonWrap");
+  if (vrButtonWrap && "xr" in navigator) {
+    var vrButton = VRButton.createButton(renderer);
+    // VRButton styles itself for a full-page fixed overlay (position:absolute; bottom:20px; ...).
+    // Neutralize that so it flows inline inside our own panel-scoped container instead — per spec
+    // the button lives UNDER the 3D panel, not floating over the whole page.
+    vrButton.style.position = "relative";
+    vrButton.style.left = "auto";
+    vrButton.style.bottom = "auto";
+    vrButton.style.margin = "0";
+    vrButtonWrap.appendChild(vrButton);
+  }
+
+  // ---- in-VR control board: buttons (play/pause, reset), a grabbable timeline slider, and the
+  // three-position A/B/C assumption lever. Hidden outside VR (boardGroup.visible starts false). ----
+  var boardGroup = new THREE.Group();
+  boardGroup.position.set(0, 1.0, -0.45); // ~1.0m up, ~0.45m in front (WebXR local-floor space)
+  boardGroup.rotation.x = -Math.PI / 7;   // tilt top back like a lectern, angling the face up toward a standing user
+  boardGroup.visible = false;
+  scene.add(boardGroup);
+
+  var backing = new THREE.Mesh(
+    new THREE.BoxGeometry(0.7, 0.36, 0.02),
+    new THREE.MeshPhongMaterial({ color: 0x22262b, shininess: 10 })
+  );
+  boardGroup.add(backing);
+
+  // Canvas-texture label helper (no font loading — system-ui, same family as the page CSS).
+  function makeLabel(text, planeW, planeH, opts) {
+    opts = opts || {};
+    var canvas = document.createElement("canvas");
+    canvas.width = 256; canvas.height = 128;
+    var ctx = canvas.getContext("2d");
+    ctx.fillStyle = opts.bg || "rgba(0,0,0,0)";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = opts.color || "#f4f2ec";
+    ctx.font = "700 " + (opts.fontSize || 52) + "px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, canvas.width / 2, canvas.height / 2);
+    var tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    var mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false, depthWrite: false });
+    return new THREE.Mesh(new THREE.PlaneGeometry(planeW, planeH), mat);
+  }
+
+  // -- buttons: play/pause (one toggle button) and reset (t back to 0) --
+  var BUTTON_GEO = new THREE.BoxGeometry(0.09, 0.05, 0.03);
+  var playPauseButton = new THREE.Mesh(BUTTON_GEO, new THREE.MeshPhongMaterial({ color: 0x3987e5 }));
+  playPauseButton.position.set(-0.24, 0.11, 0.025);
+  playPauseButton.userData.baseZ = playPauseButton.position.z;
+  boardGroup.add(playPauseButton);
+  var playPauseLabel = makeLabel("PLAY / PAUSE", 0.12, 0.03, { fontSize: 34 });
+  playPauseLabel.position.set(-0.24, 0.17, 0.021);
+  boardGroup.add(playPauseLabel);
+
+  var resetButton = new THREE.Mesh(BUTTON_GEO, new THREE.MeshPhongMaterial({ color: 0x8a8578 }));
+  resetButton.position.set(-0.24, 0.0, 0.025);
+  resetButton.userData.baseZ = resetButton.position.z;
+  boardGroup.add(resetButton);
+  var resetLabel = makeLabel("RESET", 0.09, 0.03, { fontSize: 40 });
+  resetLabel.position.set(-0.24, -0.06, 0.021);
+  boardGroup.add(resetLabel);
+
+  // -- timeline slider: rail + grabbable knob (bidirectional: playing moves the knob, grabbing overrides) --
+  var SLIDER_MIN_X = -0.24, SLIDER_MAX_X = 0.24, SLIDER_Y = -0.14;
+  var sliderRail = new THREE.Mesh(
+    new THREE.BoxGeometry(SLIDER_MAX_X - SLIDER_MIN_X + 0.02, 0.012, 0.012),
+    new THREE.MeshPhongMaterial({ color: 0x55524a })
+  );
+  sliderRail.position.set((SLIDER_MIN_X + SLIDER_MAX_X) / 2, SLIDER_Y, 0.02);
+  boardGroup.add(sliderRail);
+  var sliderKnob = new THREE.Mesh(
+    new THREE.BoxGeometry(0.032, 0.045, 0.045),
+    new THREE.MeshPhongMaterial({ color: 0xf4f2ec })
+  );
+  sliderKnob.position.set(SLIDER_MIN_X, SLIDER_Y, 0.03);
+  boardGroup.add(sliderKnob);
+  var timeLabel = makeLabel("TIME", 0.08, 0.024, { fontSize: 34 });
+  timeLabel.position.set((SLIDER_MIN_X + SLIDER_MAX_X) / 2, SLIDER_Y - 0.05, 0.021);
+  boardGroup.add(timeLabel);
+
+  // -- three-position lever (the centrepiece): A = LMH flux, B = Pure GR, C = transient.
+  // C is present but LOCKED — it physically will not latch, it springs back — because the
+  // transient branch has not been baked into data.js yet. Deliberate honesty detail; keep it.
+  var LEVER_PIVOT_X = 0.14, LEVER_PIVOT_Y = 0.04, LEVER_PIVOT_Z = 0.02;
+  var LEVER_REACH = 0.09; // local-x reach either side of the pivot that maps to +/-LEVER_MAX_ANGLE
+  var LEVER_MAX_ANGLE = Math.PI / 7; // ~25.7 degrees either side of center (B)
+  var leverBase = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.035, 0.035, 0.018, 20),
+    new THREE.MeshPhongMaterial({ color: 0x33302a })
+  );
+  leverBase.position.set(LEVER_PIVOT_X, LEVER_PIVOT_Y, LEVER_PIVOT_Z);
+  leverBase.rotation.x = Math.PI / 2;
+  boardGroup.add(leverBase);
+
+  var leverPivot = new THREE.Group(); // rotation.y about this pivot leans the handle left(A)/center(B)/right(C)
+  leverPivot.position.set(LEVER_PIVOT_X, LEVER_PIVOT_Y, LEVER_PIVOT_Z);
+  leverPivot.userData.targetAngle = 0; // spring target when not actively grabbed; B (pure-gr) at init
+  boardGroup.add(leverPivot);
+
+  var leverStem = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.008, 0.008, 0.09, 12),
+    new THREE.MeshPhongMaterial({ color: 0xd9a012 })
+  );
+  leverStem.position.set(0, 0.045, 0);
+  leverPivot.add(leverStem);
+  var leverHandle = new THREE.Mesh( // the grabbable tip
+    new THREE.SphereGeometry(0.02, 16, 12),
+    new THREE.MeshPhongMaterial({ color: 0xf4f2ec })
+  );
+  leverHandle.position.set(0, 0.09, 0);
+  leverPivot.add(leverHandle);
+
+  var leverLabelA = makeLabel("A", 0.028, 0.028, { fontSize: 60 });
+  leverLabelA.position.set(LEVER_PIVOT_X - 0.09, LEVER_PIVOT_Y - 0.03, LEVER_PIVOT_Z + 0.001);
+  boardGroup.add(leverLabelA);
+  var leverLabelB = makeLabel("B", 0.028, 0.028, { fontSize: 60 });
+  leverLabelB.position.set(LEVER_PIVOT_X, LEVER_PIVOT_Y - 0.045, LEVER_PIVOT_Z + 0.001);
+  boardGroup.add(leverLabelB);
+  var leverLabelC = makeLabel("C", 0.028, 0.028, { fontSize: 60 });
+  leverLabelC.position.set(LEVER_PIVOT_X + 0.09, LEVER_PIVOT_Y - 0.03, LEVER_PIVOT_Z + 0.001);
+  boardGroup.add(leverLabelC);
+
+  var transientLabel = makeLabel("transient — not yet computed", 0.24, 0.04, { fontSize: 26, color: "#c3c2b7" });
+  transientLabel.position.set(LEVER_PIVOT_X + 0.09, LEVER_PIVOT_Y + 0.13, LEVER_PIVOT_Z + 0.001);
+  transientLabel.material.opacity = 0.55; // always present at low opacity; flashes to 1 on an attempted C
+  boardGroup.add(transientLabel);
+
+  var boardTitle = makeLabel("ASSUMPTION", 0.1, 0.024, { fontSize: 30 });
+  boardTitle.position.set(LEVER_PIVOT_X, LEVER_PIVOT_Y + 0.09, LEVER_PIVOT_Z + 0.001);
+  boardGroup.add(boardTitle);
+
+  // trigger = point-and-click (buttons); grab/squeeze = grasp-and-drag (slider knob, lever handle)
+  var triggerTargets = [playPauseButton, resetButton];
+  var grabTargets = [sliderKnob, leverHandle];
+  var allBoardTargets = triggerTargets.concat(grabTargets);
+
+  function flashTransientLabel() {
+    transientLabel.material.opacity = 1;
+    clearTimeout(transientLabel.userData.fadeTimer);
+    transientLabel.userData.fadeTimer = setTimeout(function () {
+      transientLabel.material.opacity = 0.55;
+    }, 900);
+  }
+
+  function pressButtonVisual(mesh) {
+    mesh.position.z = mesh.userData.baseZ - 0.014;
+    clearTimeout(mesh.userData.releaseTimer);
+    mesh.userData.releaseTimer = setTimeout(function () {
+      mesh.position.z = mesh.userData.baseZ;
+    }, 130);
+  }
+
+  function updatePlayButtonVisual() {
+    if (!window.ExplainerBridge || !window.ExplainerBridge.getPlaying) return;
+    playPauseButton.material.color.set(window.ExplainerBridge.getPlaying() ? 0x1baf7a : 0x3987e5);
+  }
+
+  // ---- controllers: laser-pointer ray + hit dot; trigger = select, grip = squeeze ----
+  var xrRaycaster = new THREE.Raycaster();
+  var xrTempMatrix = new THREE.Matrix4();
+
+  function raycastController(controller, targets) {
+    xrTempMatrix.identity().extractRotation(controller.matrixWorld);
+    xrRaycaster.ray.origin.setFromMatrixPosition(controller.matrixWorld);
+    xrRaycaster.ray.direction.set(0, 0, -1).applyMatrix4(xrTempMatrix);
+    return xrRaycaster.intersectObjects(targets, false);
+  }
+
+  function onSelectStart(controller) {
+    var hits = raycastController(controller, triggerTargets);
+    if (!hits.length) return;
+    var hit = hits[0].object;
+    if (hit === playPauseButton) {
+      pressButtonVisual(hit);
+      if (window.ExplainerBridge) window.ExplainerBridge.togglePlay();
+    } else if (hit === resetButton) {
+      pressButtonVisual(hit);
+      if (window.ExplainerBridge) window.ExplainerBridge.reset();
+    }
+  }
+
+  function onSqueezeStart(controller) {
+    var hits = raycastController(controller, grabTargets);
+    if (!hits.length) return;
+    controller.userData.grabbing = hits[0].object === sliderKnob ? "slider" : "lever";
+  }
+
+  function onSqueezeEnd(controller) {
+    if (controller.userData.grabbing === "lever") settleLever();
+    controller.userData.grabbing = null;
+  }
+
+  // On release, snap to the nearest of A/B; a release nearest C springs back to B (it never latches)
+  // and briefly flashes the "not yet computed" label — the deliberate honesty detail from the spec.
+  function settleLever() {
+    var angle = leverPivot.rotation.y;
+    var dA = Math.abs(angle - (-LEVER_MAX_ANGLE));
+    var dB = Math.abs(angle - 0);
+    var dC = Math.abs(angle - LEVER_MAX_ANGLE);
+    if (dC <= dA && dC <= dB) {
+      leverPivot.userData.targetAngle = 0;
+      flashTransientLabel();
+      return;
+    }
+    if (dA <= dB) {
+      leverPivot.userData.targetAngle = -LEVER_MAX_ANGLE;
+      if (window.ExplainerBridge) window.ExplainerBridge.setBranch("lmh-flux");
+    } else {
+      leverPivot.userData.targetAngle = 0;
+      if (window.ExplainerBridge) window.ExplainerBridge.setBranch("pure-gr");
+    }
+  }
+
+  function isSliderGrabbed() { return controllers.some(function (c) { return c.userData.grabbing === "slider"; }); }
+  function isLeverGrabbed() { return controllers.some(function (c) { return c.userData.grabbing === "lever"; }); }
+
+  var xrDragPoint = new THREE.Vector3();
+  function updateDrag(controller) {
+    if (!controller.userData.grabbing) return;
+    controller.getWorldPosition(xrDragPoint);
+    boardGroup.worldToLocal(xrDragPoint);
+    if (controller.userData.grabbing === "slider") {
+      var x = Math.max(SLIDER_MIN_X, Math.min(SLIDER_MAX_X, xrDragPoint.x));
+      sliderKnob.position.x = x;
+      var maxIdx = window.ExplainerBridge ? window.ExplainerBridge.getMaxIdx() : 0;
+      var frac = (x - SLIDER_MIN_X) / (SLIDER_MAX_X - SLIDER_MIN_X);
+      if (window.ExplainerBridge) window.ExplainerBridge.setIdx(Math.round(frac * maxIdx));
+    } else if (controller.userData.grabbing === "lever") {
+      var dx = Math.max(-LEVER_REACH, Math.min(LEVER_REACH, xrDragPoint.x - LEVER_PIVOT_X));
+      leverPivot.rotation.y = (dx / LEVER_REACH) * LEVER_MAX_ANGLE;
+    }
+  }
+
+  function updateLeverSpring() {
+    if (isLeverGrabbed()) return;
+    leverPivot.rotation.y += (leverPivot.userData.targetAngle - leverPivot.rotation.y) * 0.25;
+  }
+
+  // Keeps the board in sync with the master clock/branch from EITHER direction: the 2D controls
+  // dispatch this same event (see classic script's setIdx), and VR drag calls above go through
+  // ExplainerBridge.setIdx/setBranch, which also end up dispatching it — one event, one source of truth.
+  function syncBoardFromState() {
+    if (!window.ExplainerBridge) return;
+    var frame = window.ExplainerBridge.getFrame();
+    var maxIdx = window.ExplainerBridge.getMaxIdx();
+    if (!isSliderGrabbed()) {
+      var frac = maxIdx > 0 ? frame.idx / maxIdx : 0;
+      sliderKnob.position.x = SLIDER_MIN_X + frac * (SLIDER_MAX_X - SLIDER_MIN_X);
+    }
+    if (!isLeverGrabbed()) {
+      leverPivot.userData.targetAngle = frame.branch === "lmh-flux" ? -LEVER_MAX_ANGLE : 0;
+    }
+    updatePlayButtonVisual();
+  }
+  window.addEventListener("explainer:frame", syncBoardFromState);
+
+  function buildController(index) {
+    var controller = renderer.xr.getController(index);
+    controller.userData.grabbing = null;
+    var laserGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -1)
+    ]);
+    var laser = new THREE.Line(laserGeo, new THREE.LineBasicMaterial({
+      color: 0x66ccff, transparent: true, opacity: 0.85, toneMapped: false
+    }));
+    laser.scale.z = 5;
+    controller.add(laser);
+    var dot = new THREE.Mesh(
+      new THREE.SphereGeometry(0.008, 8, 8),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false })
+    );
+    dot.visible = false;
+    controller.add(dot);
+    controller.userData.laser = laser;
+    controller.userData.dot = dot;
+    controller.addEventListener("selectstart", function () { onSelectStart(controller); });
+    controller.addEventListener("squeezestart", function () { onSqueezeStart(controller); });
+    controller.addEventListener("squeezeend", function () { onSqueezeEnd(controller); });
+    scene.add(controller); // controllers live in world space, unaffected by contentGroup's VR scale
+    return controller;
+  }
+  var controllers = [buildController(0), buildController(1)];
+
+  function updateControllerVisual(controller) {
+    var hits = raycastController(controller, allBoardTargets);
+    var laser = controller.userData.laser, dot = controller.userData.dot;
+    if (hits.length) {
+      laser.scale.z = hits[0].distance;
+      dot.visible = true;
+      dot.position.set(0, 0, -hits[0].distance);
+    } else {
+      laser.scale.z = 5;
+      dot.visible = false;
+    }
+  }
+
+  // Transform save/restore: enter VR scales+repositions contentGroup and shows the board; exit
+  // restores contentGroup to EXACTLY its pre-VR (desktop) transform and hides the board again.
+  renderer.xr.addEventListener("sessionstart", function () {
+    contentGroup.position.copy(VR_CONTENT_POSITION);
+    contentGroup.scale.setScalar(VR_CONTENT_SCALE);
+    boardGroup.visible = true;
+    syncBoardFromState();
+  });
+  renderer.xr.addEventListener("sessionend", function () {
+    contentGroup.position.copy(desktopContentTransform.position);
+    contentGroup.scale.copy(desktopContentTransform.scale);
+    contentGroup.quaternion.copy(desktopContentTransform.quaternion);
+    boardGroup.visible = false;
+    controllers.forEach(function (c) { c.userData.grabbing = null; });
+  });
+
+  function resize() {
+    var w = wrap.clientWidth, h = wrap.clientHeight;
+    if (!w || !h) return;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  }
+
+  function applyFrame(frame) {
+    if (!frame || !frame.R) return;
+    for (var i = 0; i < N_SHELLS; i++) {
+      var r = Math.max(frame.R[i], 1e-4);
+      shellGroups[i].scale.setScalar(r); // scale the unit-sphere group (outer/inner faces + rim lines), don't regenerate geometry
+      beads[i].position.copy(beadDir).multiplyScalar(r * BEAD_OFFSET);
+    }
+    horizonGroup.scale.setScalar(Math.max(frame.twoM, 1e-4));
+  }
+
+  function syncFromBridge() {
+    if (window.ExplainerBridge) applyFrame(window.ExplainerBridge.getFrame());
+  }
+
+  window.addEventListener("explainer:frame", syncFromBridge);
+  window.addEventListener("explainer:viewchange", function (e) {
+    if (e.detail && e.detail.view === "3d") {
+      // canvas was display:none, so its size was 0 — fix it up now that it's visible.
+      requestAnimationFrame(function () { resize(); syncFromBridge(); });
+    }
+  });
+  window.addEventListener("resize", resize);
+  if (window.ResizeObserver) {
+    new ResizeObserver(resize).observe(wrap);
+  }
+
+  syncFromBridge();
+  resize();
+
+  // renderer.setAnimationLoop replaces the old requestAnimationFrame(animate) self-recursion — it
+  // is required for WebXR (the XR device drives the callback timing while presenting) and is a
+  // transparent drop-in for desktop rendering (three.js falls back to rAF timing when not presenting).
+  function animate() {
+    if (renderer.xr.isPresenting) {
+      controllers.forEach(updateControllerVisual);
+      controllers.forEach(updateDrag);
+    } else {
+      // OrbitControls must NOT run while presenting — it would fight the XR-supplied camera pose.
+      controls.update();
+    }
+    updateLeverSpring();
+    if (renderer.xr.isPresenting || (wrap.clientWidth && wrap.clientHeight)) {
+      renderer.render(scene, camera);
+    }
+  }
+  renderer.setAnimationLoop(animate);
+})();
+</script>
+</body>
+</html>
